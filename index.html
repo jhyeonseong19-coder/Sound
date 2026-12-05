@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Mustang V8 Sound Sim</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #141821;
+    --line: #262d3d;
+    --text: #f3f5f8;
+    --muted: #8b95a8;
+    --accent: #ff5a1f;
+    --accent2: #ffb020;
+    --ok: #27c96f;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    padding: 18px;
+    background: radial-gradient(circle at top, #1a1f2c 0%, var(--bg) 65%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .title { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.3px; }
+  .badge {
+    font-size: 0.75rem;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 90, 31, 0.16);
+    color: #ff946b;
+    border: 1px solid rgba(255, 90, 31, 0.35);
+    font-weight: 700;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  button {
+    border: 1px solid var(--line);
+    background: #1c2230;
+    color: var(--text);
+    padding: 13px 14px;
+    border-radius: 12px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button.primary.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  button.sensor.active {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #07150d;
+  }
+  .meters {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 12px;
+    text-align: center;
+  }
+  .meter-box {
+    background: #0f131b;
+    border: 1px solid #202736;
+    border-radius: 12px;
+    padding: 10px 8px;
+  }
+  .meter-label { font-size: 0.72rem; color: var(--muted); }
+  .meter-val { font-size: 1.25rem; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .slider-group { margin-top: 14px; }
+  .slider-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    height: 24px;
+  }
+  .throttle-pad {
+    margin-top: 6px;
+    width: 100%;
+    height: 86px;
+    border-radius: 14px;
+    border: 1px dashed #3b465e;
+    background: linear-gradient(180deg, rgba(255,90,31,0.14), rgba(255,90,31,0.03));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 1rem;
+    color: #ffb89c;
+    user-select: none;
+    touch-action: none;
+  }
+  .throttle-pad.pressing {
+    border-style: solid;
+    border-color: var(--accent);
+    background: linear-gradient(180deg, rgba(255,90,31,0.34), rgba(255,90,31,0.12));
+    color: #fff;
+  }
+  .hint {
+    font-size: 0.78rem;
+    color: var(--muted);
+    line-height: 1.45;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="title">MUSTANG V8 EXHAUST SIM</div>
+    <div class="badge" id="statusBadge">STANDBY</div>
+  </div>
+
+  <div class="card">
+    <div class="controls">
+      <button id="engineBtn" class="primary">시동 OFF</button>
+      <button id="sensorBtn" class="sensor">G-센서 OFF</button>
+    </div>
+
+    <div class="meters">
+      <div class="meter-box">
+        <div class="meter-label">RPM</div>
+        <div class="meter-val" id="rpmVal">850</div>
+      </div>
+      <div class="meter-box">
+        <div class="meter-label">GEAR</div>
+        <div class="meter-val" id="gearVal">1</div>
+      </div>
+      <div class="meter-box">
+        <div class="meter-label">ACCEL G</div>
+        <div class="meter-val" id="gVal">0.00</div>
+      </div>
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-row">
+        <span>수동 스로틀 / RPM 테스트</span>
+        <span id="throttleLabel">0%</span>
+      </div>
+      <input id="throttleSlider" type="range" min="0" max="100" value="0" />
+    </div>
+
+    <div id="throttlePad" class="throttle-pad">여기를 길게 눌러 스로틀 개방 (RPM 상승)</div>
+
+    <div class="slider-group">
+      <div class="slider-row">
+        <span>배기 볼륨 & 팝콘 강도</span>
+        <span id="volLabel">75%</span>
+      </div>
+      <input id="volSlider" type="range" min="0" max="100" value="75" />
+    </div>
+
+    <div class="hint">
+      1) <b>시동 OFF</b>를 눌러 엔진을 켠 뒤 볼륨을 조절하세요.<br/>
+      2) <b>G-센서 OFF</b>를 누르면 iPhone 가속도 센서로 가속/감속에 반응합니다. (실내 테스트는 슬라이더 또는 위 패드 길게 누르기)
+    </div>
+  </div>
+
+<script>
+(() => {
+  let audioCtx = null;
+  let isRunning = false;
+  let sensorEnabled = false;
+
+  // Engine / vehicle state
+  let rpm = 850;
+  let targetRpm = 850;
+  let gear = 1;
+  let throttle = 0; // 0..1
+  let prevThrottle = 0;
+  let gForce = 0;
+  let lastPopTime = 0;
+
+  // Web Audio nodes
+  let masterGain = null;
+  let exhaustFilter = null;
+  let exhaustShaper = null;
+  let pulseOsc = null;
+  let pulseGain = null;
+  let growlOsc = null;
+  let growlGain = null;
+  let rumbleLfo = null;
+  let rumbleLfoGain = null;
+
+  const engineBtn = document.getElementById("engineBtn");
+  const sensorBtn = document.getElementById("sensorBtn");
+  const statusBadge = document.getElementById("statusBadge");
+  const rpmVal = document.getElementById("rpmVal");
+  const gearVal = document.getElementById("gearVal");
+  const gVal = document.getElementById("gVal");
+  const throttleSlider = document.getElementById("throttleSlider");
+  const throttleLabel = document.getElementById("throttleLabel");
+  const throttlePad = document.getElementById("throttlePad");
+  const volSlider = document.getElementById("volSlider");
+  const volLabel = document.getElementById("volLabel");
+
+  function makeDistortionCurve(amount = 140) {
+    const k = amount;
+    const nSamples = 44100;
+    const curve = new Float32Array(nSamples);
+    const deg = Math.PI / 180;
+    for (let i = 0; i < nSamples; ++i) {
+      const x = (i * 2) / nSamples - 1;
+      curve[i] = ((3 + k) * x * 20 * deg) / (Math.PI + k * Math.abs(x));
+    }
+    return curve;
+  }
+
+  function initAudio() {
+    if (audioCtx) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new Ctx();
+
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = (Number(volSlider.value) / 100) * 0.7;
+
+    // Muffler lowpass + distortion to remove "EV whine" and give V8 exhaust character
+    exhaustFilter = audioCtx.createBiquadFilter();
+    exhaustFilter.type = "lowpass";
+    exhaustFilter.frequency.value = 340;
+    exhaustFilter.Q.value = 2.2;
+
+    exhaustShaper = audioCtx.createWaveShaper();
+    exhaustShaper.curve = makeDistortionCurve(180);
+    exhaustShaper.oversample = "2x";
+
+    // Primary low-end firing pulse (V8 firing frequency ~ RPM / 15 for 4 strokes per cycle)
+    pulseOsc = audioCtx.createOscillator();
+    pulseOsc.type = "sawtooth";
+    pulseOsc.frequency.value = 56;
+
+    pulseGain = audioCtx.createGain();
+    pulseGain.gain.value = 0.45;
+
+    // Secondary growl harmonic
+    growlOsc = audioCtx.createOscillator();
+    growlOsc.type = "triangle";
+    growlOsc.frequency.value = 112;
+
+    growlGain = audioCtx.createGain();
+    growlGain.gain.value = 0.22;
+
+    // Low-frequency modulation for "thump / chug" idle & exhaust pulse
+    rumbleLfo = audioCtx.createOscillator();
+    rumbleLfo.type = "sine";
+    rumbleLfo.frequency.value = 14;
+
+    rumbleLfoGain = audioCtx.createGain();
+    rumbleLfoGain.gain.value = 0.14;
+
+    rumbleLfo.connect(rumbleLfoGain);
+    rumbleLfoGain.connect(pulseGain.gain);
+
+    pulseOsc.connect(pulseGain);
+    growlOsc.connect(growlGain);
+
+    pulseGain.connect(exhaustShaper);
+    growlGain.connect(exhaustShaper);
+
+    exhaustShaper.connect(exhaustFilter);
+    exhaustFilter.connect(masterGain);
+    masterGain.connect(audioCtx.destination);
+
+    pulseOsc.start();
+    growlOsc.start();
+    rumbleLfo.start();
+  }
+
+  function triggerPop(intensity = 0.25) {
+    if (!audioCtx || !isRunning) return;
+    const now = audioCtx.currentTime;
+    if (now - lastPopTime < 0.065) return;
+    lastPopTime = now;
+
+    // Short filtered noise burst for exhaust pop / overrun crackle
+    const duration = 0.045;
+    const bufferSize = Math.floor(audioCtx.sampleRate * duration);
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const env = Math.pow(1 - i / bufferSize, 2.2);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 420 + Math.random() * 380;
+    bp.Q.value = 1.6;
+
+    const popGain = audioCtx.createGain();
+    popGain.gain.setValueAtTime(Math.min(0.6, intensity), now);
+    popGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    noise.connect(bp);
+    bp.connect(popGain);
+    popGain.connect(masterGain);
+
+    noise.start(now);
+    noise.stop(now + duration);
+  }
+
+  function setEngineRunning(nextState) {
+    if (nextState) {
+      initAudio();
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      isRunning = true;
+      rpm = 1250; // cold/start flare
+      targetRpm = 850;
+      gear = 1;
+      engineBtn.textContent = "시동 ON";
+      engineBtn.classList.add("active");
+      statusBadge.textContent = "V8 ACTIVE";
+      triggerPop(0.35);
+    } else {
+      isRunning = false;
+      rpm = 0;
+      targetRpm = 0;
+      gear = 1;
+      engineBtn.textContent = "시동 OFF";
+      engineBtn.classList.remove("active");
+      statusBadge.textContent = "STANDBY";
+      if (masterGain && audioCtx) {
+        masterGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.06);
+      }
+    }
+  }
+
+  async function enableMotionSensor() {
+    if (sensorEnabled) {
+      sensorEnabled = false;
+      sensorBtn.textContent = "G-센서 OFF";
+      sensorBtn.classList.remove("active");
+      gForce = 0;
+      return;
+    }
+
+    try {
+      if (
+        typeof DeviceMotionEvent !== "undefined" &&
+        typeof DeviceMotionEvent.requestPermission === "function"
+      ) {
+        const res = await DeviceMotionEvent.requestPermission();
+        if (res !== "granted") {
+          alert("동작 및 방향 센서 권한이 거부되었습니다.");
+          return;
+        }
+      }
+      window.addEventListener("devicemotion", handleMotion, { passive: true });
+      sensorEnabled = true;
+      sensorBtn.textContent = "G-센서 ON";
+      sensorBtn.classList.add("active");
+    } catch (e) {
+      alert("이 환경에서 G-센서를 사용할 수 없습니다.");
+    }
+  }
+
+  function handleMotion(event) {
+    if (!sensorEnabled) return;
+    const acc = event.acceleration || event.accelerationIncludingGravity;
+    if (!acc) return;
+
+    // Combine longitudinal / lateral motion magnitude into smooth G estimate
+    const x = acc.x || 0;
+    const y = acc.y || 0;
+    const z = event.acceleration ? (acc.z || 0) : ((acc.z || 0) - 9.81);
+    const mag = Math.sqrt(x * x + y * y + z * z) / 9.81;
+    gForce = Math.min(1.5, Math.max(0, (mag - 0.08) * 1.35));
+  }
+
+  engineBtn.addEventListener("click", () => {
+    setEngineRunning(!isRunning);
+  });
+
+  sensorBtn.addEventListener("click", () => {
+    enableMotionSensor();
+  });
+
+  throttleSlider.addEventListener("input", () => {
+    const v = Number(throttleSlider.value);
+    throttleLabel.textContent = `${v}%`;
+  });
+
+  volSlider.addEventListener("input", () => {
+    const v = Number(volSlider.value);
+    volLabel.textContent = `${v}%`;
+    if (masterGain && audioCtx && isRunning) {
+      masterGain.gain.setTargetAtTime((v / 100) * 0.7, audioCtx.currentTime, 0.03);
+    }
+  });
+
+  let padPressing = false;
+  let padTimer = null;
+  function startPadPress(e) {
+    e.preventDefault();
+    padPressing = true;
+    throttlePad.classList.add("pressing");
+    clearInterval(padTimer);
+    padTimer = setInterval(() => {
+      if (!padPressing) return;
+      const cur = Number(throttleSlider.value);
+      const next = Math.min(100, cur + 6);
+      throttleSlider.value = String(next);
+      throttleLabel.textContent = `${next}%`;
+    }, 50);
+  }
+  function stopPadPress() {
+    padPressing = false;
+    throttlePad.classList.remove("pressing");
+    clearInterval(padTimer);
+    const decay = setInterval(() => {
+      if (padPressing) {
+        clearInterval(decay);
+        return;
+      }
+      const cur = Number(throttleSlider.value);
+      const next = Math.max(0, cur - 8);
+      throttleSlider.value = String(next);
+      throttleLabel.textContent = `${next}%`;
+      if (next <= 0) clearInterval(decay);
+    }, 45);
+  }
+
+  throttlePad.addEventListener("pointerdown", startPadPress);
+  window.addEventListener("pointerup", stopPadPress);
+  window.addEventListener("pointercancel", stopPadPress);
+
+  // Main simulation loop (~60fps)
+  let lastFrame = performance.now();
+  function tick(now) {
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+
+    const sliderThrottle = Number(throttleSlider.value) / 100;
+    const combinedThrottle = Math.min(1, Math.max(sliderThrottle, sensorEnabled ? gForce * 0.85 : 0));
+
+    // Detect sudden throttle lift -> exhaust pop/overrun
+    if (isRunning && prevThrottle - combinedThrottle > 0.16 && rpm > 2100) {
+      triggerPop(0.32 + (rpm / 7000) * 0.25);
+    }
+    prevThrottle = combinedThrottle;
+    throttle = combinedThrottle;
+
+    if (isRunning) {
+      // Gear shift simulation
+      const maxGearRpm = 6200;
+      const minGearRpm = 1450;
+      targetRpm = 850 + throttle * (maxGearRpm - 850);
+
+      if (targetRpm > maxGearRpm && gear < 6) {
+        gear += 1;
+        rpm = Math.max(1900, rpm - 1350);
+        triggerPop(0.28);
+      } else if (throttle < 0.12 && rpm < minGearRpm && gear > 1) {
+        gear -= 1;
+        rpm = Math.min(3400, rpm + 750);
+      }
+
+      const rate = throttle > 0.15 ? 7.5 : 4.2;
+      rpm += (targetRpm - rpm) * Math.min(1, dt * rate);
+
+      // Random decel pops when lifting off above 2200 RPM
+      if (throttle < 0.12 && rpm > 2200 && Math.random() < dt * 9) {
+        triggerPop(0.18 + Math.random() * 0.16);
+      }
+
+      if (audioCtx && masterGain) {
+        const t = audioCtx.currentTime;
+        const volScale = (Number(volSlider.value) / 100) * 0.72;
+        const loadGain = volScale * (0.55 + throttle * 0.45);
+        masterGain.gain.setTargetAtTime(loadGain, t, 0.04);
+
+        // Low-frequency V8 exhaust pulse (clamped to keep deep exhaust rumble rather than EV whine)
+        const baseFreq = Math.max(28, Math.min(190, (rpm / 60) * 2.2));
+        pulseOsc.frequency.setTargetAtTime(baseFreq, t, 0.03);
+        growlOsc.frequency.setTargetAtTime(baseFreq * 2.0, t, 0.03);
+
+        // Keep cutoff low enough for a warm/raw exhaust note
+        const cutoff = 240 + (rpm / 6500) * 680 + throttle * 420;
+        exhaustFilter.frequency.setTargetAtTime(cutoff, t, 0.04);
+
+        // Rumble modulation scales with idle & throttle
+        rumbleLfo.frequency.setTargetAtTime(10 + (rpm / 1000) * 4.5, t, 0.05);
+        rumbleLfoGain.gain.setTargetAtTime(0.08 + throttle * 0.16, t, 0.05);
+      }
+    }
+
+    rpmVal.textContent = String(Math.round(rpm));
+    gearVal.textContent = String(gear);
+    gVal.textContent = gForce.toFixed(2);
+
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
